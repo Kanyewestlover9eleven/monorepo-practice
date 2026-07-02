@@ -1,0 +1,142 @@
+version: '3.8'
+
+services:
+  # Frontend MFE Apps
+  shell:
+    build: ../apps/frontend/shell
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+    depends_on:
+      - auth-service
+      - dashboard-service
+
+  # Auth Services (mfe-auth)
+  auth-service:
+    build: ../services/auth-service
+    ports:
+      - "4001:4001"
+    environment:
+      - NODE_ENV=development
+      - DATABASE_URL=postgres://user:pass@db:5432/auth
+
+  user-service:
+    build: ../services/user-service
+    ports:
+      - "4002:4002"
+    environment:
+      - NODE_ENV=development
+
+  session-service:
+    build: ../services/session-service
+    ports:
+      - "4003:4003"
+    environment:
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      - redis
+
+  permissions-service:
+    build: ../services/permissions-service
+    ports:
+      - "4004:4004"
+
+  # Dashboard Services (mfe-dashboard)
+  dashboard-service:
+    build: ../services/dashboard-service
+    ports:
+      - "4005:4005"
+
+  widgets-service:
+    build: ../services/widgets-service
+    ports:
+      - "4006:4006"
+
+  notifications-service:
+    build: ../services/notifications-service
+    ports:
+      - "4007:4007"
+
+  # Inventory Services (mfe-inventory)
+  inventory-service:
+    build: ../services/inventory-service
+    ports:
+      - "4008:4008"
+
+  warehouse-service:
+    build: ../services/warehouse-service
+    ports:
+      - "4009:4009"
+
+  stock-service:
+    build: ../services/stock-service
+    ports:
+      - "4010:4010"
+
+  suppliers-service:
+    build: ../services/suppliers-service
+    ports:
+      - "4011:4011"
+
+  # Orders Services (mfe-orders)
+  orders-service:
+    build: ../services/orders-service
+    ports:
+      - "4012:4012"
+
+  payments-service:
+    build: ../services/payments-service
+    ports:
+      - "4013:4013"
+
+  shipping-service:
+    build: ../services/shipping-service
+    ports:
+      - "4014:4014"
+
+  returns-service:
+    build: ../services/returns-service
+    ports:
+      - "4015:4015"
+
+  # Analytics Services (mfe-analytics)
+  analytics-service:
+    build: ../services/analytics-service
+    ports:
+      - "4016:4016"
+
+  reports-service:
+    build: ../services/reports-service
+    ports:
+      - "4017:4017"
+
+  metrics-service:
+    build: ../services/metrics-service
+    ports:
+      - "4018:4018"
+
+  exports-service:
+    build: ../services/exports-service
+    ports:
+      - "4019:4019"
+
+  # Infrastructure
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: monorepo
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+volumes:
+  postgres_data:

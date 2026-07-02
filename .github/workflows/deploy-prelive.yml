@@ -1,0 +1,85 @@
+name: Deploy to PRELIVE
+
+on:
+  push:
+    branches: [prelive]
+
+env:
+  ENVIRONMENT: prelive
+  AWS_REGION: us-east-1
+
+jobs:
+  deploy-frontend:
+    runs-on: ubuntu-latest
+    environment: prelive
+    strategy:
+      matrix:
+        app: [shell, mfe-auth, mfe-dashboard, mfe-inventory, mfe-orders, mfe-analytics]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Build ${{ matrix.app }}
+        run: npm run build --workspace=@frontend/${{ matrix.app }}
+        env:
+          NEXT_PUBLIC_API_URL: https://api.prelive.example.com
+          NEXT_PUBLIC_ENV: prelive
+      - name: Deploy ${{ matrix.app }} to PRELIVE
+        run: |
+          echo "Deploying @frontend/${{ matrix.app }} to PRELIVE environment..."
+          echo "Would upload to: s3://prelive-frontend-${{ matrix.app }}/"
+
+  deploy-services:
+    runs-on: ubuntu-latest
+    environment: prelive
+    strategy:
+      matrix:
+        service:
+          - auth-service
+          - user-service
+          - session-service
+          - permissions-service
+          - dashboard-service
+          - widgets-service
+          - notifications-service
+          - inventory-service
+          - warehouse-service
+          - stock-service
+          - suppliers-service
+          - orders-service
+          - payments-service
+          - shipping-service
+          - returns-service
+          - analytics-service
+          - reports-service
+          - metrics-service
+          - exports-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Build ${{ matrix.service }}
+        run: npm run build --workspace=@services/${{ matrix.service }}
+      - name: Build Docker image
+        run: |
+          echo "Building Docker image for ${{ matrix.service }}..."
+          echo "docker build -t ${{ matrix.service }}:prelive-${{ github.sha }} ./services/${{ matrix.service }}"
+      - name: Deploy to PRELIVE ECS
+        run: |
+          echo "Deploying ${{ matrix.service }} to PRELIVE ECS cluster..."
+
+  e2e-tests:
+    needs: [deploy-frontend, deploy-services]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run E2E tests
+        run: |
+          echo "Running E2E tests against PRELIVE environment..."
+          # npx playwright test

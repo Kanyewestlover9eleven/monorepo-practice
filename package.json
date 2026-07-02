@@ -1,0 +1,26 @@
+{
+  "name": "monorepo-practice",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/frontend/*",
+    "services/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "lint": "turbo run lint",
+    "build:frontend": "turbo run build --filter=./apps/frontend/*",
+    "build:services": "turbo run build --filter=./services/*",
+    "test:frontend": "turbo run test --filter=./apps/frontend/*",
+    "test:services": "turbo run test --filter=./services/*"
+  },
+  "devDependencies": {
+    "turbo": "^2.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

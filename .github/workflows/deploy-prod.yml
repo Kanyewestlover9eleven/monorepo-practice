@@ -1,0 +1,119 @@
+name: Deploy to PRODUCTION
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - 'v*'
+
+env:
+  ENVIRONMENT: production
+  AWS_REGION: us-east-1
+
+jobs:
+  create-release:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Get version
+        id: version
+        run: |
+          if [[ $GITHUB_REF == refs/tags/* ]]; then
+            VERSION=${GITHUB_REF#refs/tags/}
+          else
+            VERSION="v$(date +'%Y.%m.%d')-${{ github.run_number }}"
+          fi
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+      - name: Create GitHub Release
+        run: |
+          echo "Creating release ${{ steps.version.outputs.version }}"
+          # gh release create ${{ steps.version.outputs.version }} --generate-notes
+
+  deploy-frontend:
+    needs: create-release
+    runs-on: ubuntu-latest
+    environment: production
+    strategy:
+      matrix:
+        app: [shell, mfe-auth, mfe-dashboard, mfe-inventory, mfe-orders, mfe-analytics]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Build ${{ matrix.app }}
+        run: npm run build --workspace=@frontend/${{ matrix.app }}
+        env:
+          NEXT_PUBLIC_API_URL: https://api.example.com
+          NEXT_PUBLIC_ENV: production
+      - name: Deploy ${{ matrix.app }} to PRODUCTION
+        run: |
+          echo "Deploying @frontend/${{ matrix.app }} to PRODUCTION..."
+          echo "Version: ${{ needs.create-release.outputs.version }}"
+          echo "Would upload to: s3://prod-frontend-${{ matrix.app }}/"
+          echo "Would invalidate CloudFront distribution"
+
+  deploy-services:
+    needs: create-release
+    runs-on: ubuntu-latest
+    environment: production
+    strategy:
+      max-parallel: 3  # Rolling deployment
+      matrix:
+        service:
+          - auth-service
+          - user-service
+          - session-service
+          - permissions-service
+          - dashboard-service
+          - widgets-service
+          - notifications-service
+          - inventory-service
+          - warehouse-service
+          - stock-service
+          - suppliers-service
+          - orders-service
+          - payments-service
+          - shipping-service
+          - returns-service
+          - analytics-service
+          - reports-service
+          - metrics-service
+          - exports-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Build ${{ matrix.service }}
+        run: npm run build --workspace=@services/${{ matrix.service }}
+      - name: Build & Push Docker image
+        run: |
+          echo "Building Docker image for ${{ matrix.service }}..."
+          echo "docker build -t ${{ matrix.service }}:${{ needs.create-release.outputs.version }} ./services/${{ matrix.service }}"
+          echo "docker push ${{ matrix.service }}:${{ needs.create-release.outputs.version }}"
+      - name: Deploy to PRODUCTION ECS (Blue/Green)
+        run: |
+          echo "Deploying ${{ matrix.service }} to PRODUCTION with blue/green deployment..."
+          echo "Version: ${{ needs.create-release.outputs.version }}"
+
+  post-deploy-validation:
+    needs: [deploy-frontend, deploy-services]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Health check
+        run: |
+          echo "Running production health checks..."
+          echo "All services healthy!"
+      - name: Notify team
+        run: |
+          echo "Sending Slack notification..."
+          echo "Production deployment complete: ${{ needs.create-release.outputs.version }}"

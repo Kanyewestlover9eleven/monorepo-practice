@@ -1,0 +1,109 @@
+name: CI Pipeline
+
+on:
+  pull_request:
+    branches: [dev, prelive, main]
+  push:
+    branches: [dev]
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.filter.outputs.frontend }}
+      services: ${{ steps.filter.outputs.services }}
+      packages: ${{ steps.filter.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v2
+        id: filter
+        with:
+          filters: |
+            frontend:
+              - 'apps/frontend/**'
+            services:
+              - 'services/**'
+            packages:
+              - 'packages/**'
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run lint
+
+  build-frontend:
+    needs: [detect-changes, lint]
+    if: needs.detect-changes.outputs.frontend == 'true' || needs.detect-changes.outputs.packages == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [shell, mfe-auth, mfe-dashboard, mfe-inventory, mfe-orders, mfe-analytics]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Build ${{ matrix.app }}
+        run: npm run build --workspace=@frontend/${{ matrix.app }}
+      - name: Test ${{ matrix.app }}
+        run: npm run test --workspace=@frontend/${{ matrix.app }} --if-present
+
+  build-services:
+    needs: [detect-changes, lint]
+    if: needs.detect-changes.outputs.services == 'true' || needs.detect-changes.outputs.packages == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service:
+          - auth-service
+          - user-service
+          - session-service
+          - permissions-service
+          - dashboard-service
+          - widgets-service
+          - notifications-service
+          - inventory-service
+          - warehouse-service
+          - stock-service
+          - suppliers-service
+          - orders-service
+          - payments-service
+          - shipping-service
+          - returns-service
+          - analytics-service
+          - reports-service
+          - metrics-service
+          - exports-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Build ${{ matrix.service }}
+        run: npm run build --workspace=@services/${{ matrix.service }}
+      - name: Test ${{ matrix.service }}
+        run: npm run test --workspace=@services/${{ matrix.service }} --if-present
+
+  integration-tests:
+    needs: [build-frontend, build-services]
+    if: always() && (needs.build-frontend.result == 'success' || needs.build-services.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - name: Run integration tests
+        run: echo "Running integration tests..."
+        # run: npm run test:integration

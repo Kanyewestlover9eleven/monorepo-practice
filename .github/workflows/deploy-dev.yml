@@ -1,0 +1,87 @@
+name: Deploy to DEV
+
+on:
+  push:
+    branches: [dev]
+
+env:
+  ENVIRONMENT: development
+  AWS_REGION: us-east-1
+
+jobs:
+  deploy-frontend:
+    runs-on: ubuntu-latest
+    environment: dev
+    strategy:
+      matrix:
+        app: [shell, mfe-auth, mfe-dashboard, mfe-inventory, mfe-orders, mfe-analytics]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Build ${{ matrix.app }}
+        run: npm run build --workspace=@frontend/${{ matrix.app }}
+        env:
+          NEXT_PUBLIC_API_URL: https://api.dev.example.com
+          NEXT_PUBLIC_ENV: development
+      - name: Deploy ${{ matrix.app }} to DEV
+        run: |
+          echo "Deploying @frontend/${{ matrix.app }} to DEV environment..."
+          echo "Would upload to: s3://dev-frontend-${{ matrix.app }}/"
+          # aws s3 sync ./apps/frontend/${{ matrix.app }}/dist s3://dev-frontend-${{ matrix.app }}/
+
+  deploy-services:
+    runs-on: ubuntu-latest
+    environment: dev
+    strategy:
+      matrix:
+        service:
+          - auth-service
+          - user-service
+          - session-service
+          - permissions-service
+          - dashboard-service
+          - widgets-service
+          - notifications-service
+          - inventory-service
+          - warehouse-service
+          - stock-service
+          - suppliers-service
+          - orders-service
+          - payments-service
+          - shipping-service
+          - returns-service
+          - analytics-service
+          - reports-service
+          - metrics-service
+          - exports-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Build ${{ matrix.service }}
+        run: npm run build --workspace=@services/${{ matrix.service }}
+      - name: Build Docker image
+        run: |
+          echo "Building Docker image for ${{ matrix.service }}..."
+          echo "docker build -t ${{ matrix.service }}:dev-${{ github.sha }} ./services/${{ matrix.service }}"
+      - name: Deploy to DEV ECS
+        run: |
+          echo "Deploying ${{ matrix.service }} to DEV ECS cluster..."
+          echo "aws ecs update-service --cluster dev-cluster --service ${{ matrix.service }}"
+
+  smoke-tests:
+    needs: [deploy-frontend, deploy-services]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run smoke tests
+        run: |
+          echo "Running smoke tests against DEV environment..."
+          echo "curl -f https://dev.example.com/health || exit 1"

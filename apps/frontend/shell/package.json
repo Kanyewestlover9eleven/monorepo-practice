@@ -1,0 +1,24 @@
+{
+  "name": "@frontend/shell",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start",
+    "test": "jest",
+    "lint": "eslint src/"
+  },
+  "dependencies": {
+    "@frontend/mfe-auth": "workspace:*",
+    "@frontend/mfe-dashboard": "workspace:*",
+    "@frontend/mfe-inventory": "workspace:*",
+    "@frontend/mfe-orders": "workspace:*",
+    "@frontend/mfe-analytics": "workspace:*",
+    "@packages/ui-components": "workspace:*",
+    "@packages/utils": "workspace:*",
+    "next": "^14.0.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  }
+}
